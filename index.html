@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<title>Świąteczna Gra Wymiany – P2P</title>
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+<style>
+body{background:#0b6623;color:white;font-family:Arial;padding:20px}
+.board{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;max-width:900px;margin:auto}
+.field{background:rgba(255,255,255,.2);border-radius:8px;padding:6px;min-height:60px;font-size:11px;position:relative}
+.station{background:gold;color:black;font-weight:bold}
+.player{position:absolute;font-size:16px}
+.panel{max-width:900px;margin:auto;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,input{padding:10px;border-radius:8px;border:none;font-size:16px}
+.controls{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+
+<h1>🎄 Świąteczna Gra Wymiany – P2P 🎄</h1>
+
+<div class="board" id="board"></div>
+
+<div class="panel">
+  <button onclick="createRoom()">➕ Utwórz pokój</button>
+  <input id="room" placeholder="ID pokoju">
+  <button onclick="joinRoom()">➡️ Dołącz</button>
+  <button onclick="roll()">🎲 Kostka</button>
+  <button onclick="exchange()">🔁 Wymiana</button>
+  <div class="controls">
+    <button onclick="move('left')">⬅️ Lewo</button>
+    <button onclick="move('right')">➡️ Prawo</button>
+  </div>
+  <div id="status">Łączenie...</div>
+</div>
+
+<script>
+const total=30;
+const stations={5:2,10:3,15:4,20:5,25:6};
+const icons=['🎅','🤶']; // host + klient
+
+let peer = new Peer();
+let peerId = null;
+let conn = null;
+let isHost = false;
+let playerIndex = null;
+
+let state={
+  players:[
+    {pos:0,product:1},
+    {pos:0,product:1}
+  ],
+  currentPlayer:0
+};
+
+const board=document.getElementById('board');
+const status=document.getElementById('status');
+
+peer.on('open', id=>{
+  peerId=id;
+  status.innerHTML='Gotowy. Twoje ID: '+id;
+});
+
+peer.on('connection', c=>{
+  conn=c;
+  isHost=true;
+  playerIndex=0; // host
+  status.innerHTML='Gracz dołączył';
+  conn.on('open', ()=>sendState());
+  conn.on('data', s=>{
+    state=s;
+    draw();
+    sendState();
+  });
+});
+
+function createRoom(){
+  if(!peerId){
+    alert('Jeszcze się łączy, spróbuj za chwilę');
+    return;
+  }
+  isHost=true;
+  playerIndex=0;
+  status.innerHTML='ID pokoju: '+peerId;
+}
+
+function joinRoom(){
+  const id=document.getElementById('room').value.trim();
+  if(!id){ alert('Wpisz ID pokoju'); return; }
+  conn=peer.connect(id);
+  playerIndex=1; // klient
+  conn.on('open', ()=>{
+    status.innerHTML='Połączono z '+id;
+  });
+  conn.on('data', s=>{
+    state=s;
+    draw();
+  });
+}
+
+function sendState(){
+  if(conn) conn.send(state);
+}
+
+function draw(){
+  board.innerHTML='';
+  for(let i=0;i<total;i++){
+    const f=document.createElement('div');
+    f.className='field';
+    if(stations[i]){f.classList.add('station');f.innerHTML='🎁 Produkt '+stations[i];}
+    if(i===0) f.innerHTML='START';
+    state.players.forEach((p,idx)=>{
+      if(p.pos===i){
+        const pl=document.createElement('div');
+        pl.className='player';
+        pl.style.top=(idx*18)+'px';
+        pl.textContent=icons[idx]+'('+p.product+')';
+        f.appendChild(pl);
+      }
+    });
+    board.appendChild(f);
+  }
+  status.innerHTML='Tura gracza '+(state.currentPlayer+1);
+}
+
+function roll(){
+  if(playerIndex !== state.currentPlayer) return alert("Nie Twoja tura!");
+  const p=state.players[playerIndex];
+  p.pos=Math.min(total-1,p.pos+(Math.floor(Math.random()*6)+1));
+  state.currentPlayer=(state.currentPlayer+1)%2;
+  sendState();
+  draw();
+}
+
+function exchange(){
+  if(playerIndex !== state.currentPlayer) return alert("Nie Twoja tura!");
+  const p=state.players[playerIndex];
+  if(stations[p.pos]===p.product+1){
+    p.product++;
+    state.currentPlayer=(state.currentPlayer+1)%2;
+    sendState();
+    draw();
+  }
+}
+
+function move(direction){
+  if(playerIndex !== state.currentPlayer) return alert("Nie Twoja tura!");
+  const p = state.players[playerIndex];
+  switch(direction){
+    case 'left': if(p.pos%10!==0) p.pos-=1; break;
+    case 'right': if(p.pos%10!==9) p.pos+=1; break;
+  }
+  state.currentPlayer=(state.currentPlayer+1)%2;
+  sendState();
+  draw();
+}
+
+draw();
+</script>
+</body>
+</html>
